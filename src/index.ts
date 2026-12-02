@@ -5,6 +5,7 @@ export type { GraphEndpoint, OutputSubscriptionOptions } from './graph-client'
 export { parsePortValuesBytes } from './port-parser'
 export { httpBase, wsBase } from './gateway'
 export {
+  ACCESS_LEVELS,
   dataFileUrl,
   engineAuthorization,
   engineFetch,
@@ -12,6 +13,7 @@ export {
   engineWebSocket,
   fetchAccessMe,
   forgetEngineToken,
+  levelAtLeast,
   prepareEngine,
   setEngineToken,
 } from './engine'

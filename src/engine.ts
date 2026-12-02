@@ -14,7 +14,18 @@
  */
 import { httpBase, wsBase } from './gateway'
 
-export type AccessLevel = 'none' | 'use' | 'full'
+/** What a client may do, each level all of the one below (the engine's "Access"). */
+export const ACCESS_LEVELS = ['none', 'interact', 'use', 'full'] as const
+/**
+ * `none`: nothing. `interact`: read what the flow offers and exchange values with its graphs (stores
+ * nothing). `use`: also set the flow up (graph properties, data files, environment values). `full`: all.
+ */
+export type AccessLevel = (typeof ACCESS_LEVELS)[number]
+
+/** Whether `level` may do what `needed` may. */
+export function levelAtLeast(level: AccessLevel, needed: AccessLevel): boolean {
+  return ACCESS_LEVELS.indexOf(level) >= ACCESS_LEVELS.indexOf(needed)
+}
 
 /** What an engine says about its access (`capabilities.access`). */
 export interface EngineAccess {

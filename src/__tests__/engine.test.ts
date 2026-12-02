@@ -6,6 +6,7 @@ import {
   engineToken,
   engineWebSocket,
   fetchAccessMe,
+  levelAtLeast,
   prepareEngine,
   setEngineToken,
 } from '../engine'
@@ -125,5 +126,15 @@ describe('engine entrance', () => {
     await expect(dataFileUrl('j:1', 'main', 'reports/')).resolves.toBe('http://j:1/node-flow/data-links/L/reports/')
     expect(calls.at(-1)!.url).toBe('http://j:1/node-flow/graphs/main/data-links')
     expect(JSON.parse(String(calls.at(-1)!.init!.body))).toEqual({ path: 'reports/', seconds: 3600 })
+  })
+})
+
+describe('access levels', () => {
+  it('each level may do what the ones below it may', () => {
+    expect(levelAtLeast('interact', 'interact')).toBe(true)
+    expect(levelAtLeast('interact', 'use')).toBe(false)
+    expect(levelAtLeast('use', 'interact')).toBe(true)
+    expect(levelAtLeast('full', 'use')).toBe(true)
+    expect(levelAtLeast('none', 'interact')).toBe(false)
   })
 })
