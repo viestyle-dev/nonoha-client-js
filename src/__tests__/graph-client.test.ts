@@ -5,12 +5,18 @@ import { PortDataType, PortData, PortValue } from '../types'
 class FakeSocket {
   static last: FakeSocket | null = null
   binaryType = ''
+  readyState = 0
+  sent: ArrayBuffer[] = []
+  onopen: (() => void) | null = null
   onmessage: ((event: { data: ArrayBuffer }) => void) | null = null
-  onclose: ((event: { wasClean: boolean }) => void) | null = null
+  onclose: ((event: { wasClean: boolean; code: number; reason: string }) => void) | null = null
   constructor(readonly url: string) {
     FakeSocket.last = this
   }
-  send() {}
+  send(data: ArrayBuffer) {
+    if (this.readyState === 0) throw new Error('InvalidStateError')
+    this.sent.push(data)
+  }
   close() {}
 }
 
@@ -135,5 +141,53 @@ describe('GraphClient.subscribeOutput', () => {
     expect(seen).toEqual([])
     expect(errors.length).toBe(1) // only b, still subscribed
     stopB()
+  })
+})
+
+describe('GraphClient connection', () => {
+  let client: GraphClient
+  const input: PortData = { portName: 'go', values: [f32(1)] }
+  beforeEach(() => {
+    vi.stubGlobal('WebSocket', FakeSocket)
+    client = new GraphClient('h:8000', 'g')
+    client.connect()
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('says when its socket opened, and only then counts as connected', () => {
+    const opened: number[] = []
+    client.addOpenedCallback(() => opened.push(1))
+    expect(client.connected).toBe(false)
+    FakeSocket.last!.readyState = 1
+    FakeSocket.last!.onopen!()
+    expect(opened).toEqual([1])
+    expect(client.connected).toBe(true)
+  })
+
+  it('passes the close code and reason to its close callbacks, old ones still called with wasClean first', () => {
+    const seen: unknown[][] = []
+    client.addClosedCallback((...args) => seen.push(args))
+    client.addClosedCallback(wasClean => seen.push([wasClean]))
+    FakeSocket.last!.onclose!({ wasClean: false, code: 1006, reason: '' })
+    expect(seen).toEqual([[false, 1006, ''], [false]])
+  })
+
+  it('sends an input only on an open socket: false while opening, closing or closed', () => {
+    const socket = FakeSocket.last!
+    expect(client.dispatchInput(input)).toBe(false)
+    socket.readyState = 1
+    expect(client.dispatchInput(input)).toBe(true)
+    socket.readyState = 2
+    expect(client.dispatchInput(input)).toBe(false)
+    socket.readyState = 3
+    expect(client.dispatchInput(input)).toBe(false)
+    expect(socket.sent.length).toBe(1)
+    expect(client.connected).toBe(false)
+  })
+
+  it('sends nothing without a socket', () => {
+    const idle = new GraphClient('h:8000', 'other')
+    expect(idle.dispatchInput(input)).toBe(false)
+    expect(idle.connected).toBe(false)
   })
 })

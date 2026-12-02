@@ -4,7 +4,10 @@ import { engineFetch, engineWebSocket } from './engine'
 
 type OutputCallback = (output: PortData) => void
 type ValuesCallback = (values: PortValue[]) => void
-type ClosedCallback = (wasClean: boolean) => void
+/** The socket closed: whether cleanly, and the close code and reason the browser gives (1006 when the line broke). */
+type ClosedCallback = (wasClean: boolean, code: number, reason: string) => void
+/** The socket opened: inputs sent from now on reach the engine. */
+type OpenedCallback = () => void
 
 export interface OutputSubscriptionOptions {
   /**
@@ -27,6 +30,7 @@ export class GraphClient {
   /** Per output port; lists are replaced on change, so delivery never allocates. */
   private readonly portCallbacks = new Map<string, ValuesCallback[]>()
   private readonly onClosedCallbacks: ClosedCallback[] = []
+  private readonly onOpenedCallbacks: OpenedCallback[] = []
   private readonly textDecoder = new TextDecoder()
   private readonly textEncoder = new TextEncoder()
   private readonly outputBuffers = new Map<string, PortValue[]>()
@@ -72,9 +76,13 @@ export class GraphClient {
       }
     }
 
+    socket.onopen = () => {
+      for (let i = 0; i < this.onOpenedCallbacks.length; ++i) this.onOpenedCallbacks[i]()
+    }
+
     socket.onclose = (event) => {
       for (let i = 0; i < this.onClosedCallbacks.length; ++i) {
-        this.onClosedCallbacks[i](event.wasClean)
+        this.onClosedCallbacks[i](event.wasClean, event.code, event.reason)
       }
     }
 
@@ -87,10 +95,21 @@ export class GraphClient {
     this.endpointSocket = null
   }
 
-  dispatchInput(input: PortData): void {
-    if (!this.endpointSocket) return
-    const buffer = this.serializePortData(input)
-    this.endpointSocket.send(buffer)
+  /** Whether the socket is open: an input sent now is handed to it. */
+  get connected(): boolean {
+    return this.endpointSocket !== null && this.endpointSocket.readyState === 1
+  }
+
+  /**
+   * Sends one input. False when nothing was sent because the socket is not open (none, opening, closing or closed):
+   * not being connected is an outcome, not a mistake, and why the socket closed comes with the closed callbacks. True:
+   * handed to the open socket, not that it arrived. An input that cannot be serialized throws.
+   */
+  dispatchInput(input: PortData): boolean {
+    const socket = this.endpointSocket
+    if (!socket || socket.readyState !== 1) return false
+    socket.send(this.serializePortData(input))
+    return true
   }
 
   addOutputCallback(callback: OutputCallback): void {
@@ -144,6 +163,10 @@ export class GraphClient {
 
   addClosedCallback(callback: ClosedCallback): void {
     this.onClosedCallbacks.push(callback)
+  }
+
+  addOpenedCallback(callback: OpenedCallback): void {
+    this.onOpenedCallbacks.push(callback)
   }
 
   // --- REST API ---
