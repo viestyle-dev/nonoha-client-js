@@ -34,6 +34,8 @@ function memoryStorage() {
 }
 
 const authorization = (init?: RequestInit) => new Headers(init?.headers).get('Authorization')
+/** The latest request the stub engine got (the library targets ES2020: no Array.prototype.at). */
+const lastCall = <T>(calls: T[]): T => calls[calls.length - 1]
 
 describe('engine entrance', () => {
   afterEach(() => vi.unstubAllGlobals())
@@ -42,8 +44,8 @@ describe('engine entrance', () => {
     const calls = stubEngine('a:1', undefined)
     vi.stubGlobal('localStorage', memoryStorage())
     await engineFetch('a:1', '/node-flow/graphs')
-    expect(calls.at(-1)!.url).toBe('http://a:1/node-flow/graphs')
-    expect(calls.at(-1)!.init).toBeUndefined()
+    expect(lastCall(calls).url).toBe('http://a:1/node-flow/graphs')
+    expect(lastCall(calls).init).toBeUndefined()
   })
 
   it('presents the token as a header, and drops it when the engine no longer knows it', async () => {
@@ -54,7 +56,7 @@ describe('engine entrance', () => {
     expect(engineToken('b:1')).toBe('nnt_b')
     const res = await engineFetch('b:1', '/node-flow/graphs', { method: 'GET' })
     expect(res.status).toBe(401)
-    expect(authorization(calls.at(-1)!.init)).toBe('Bearer nnt_b')
+    expect(authorization(lastCall(calls).init)).toBe('Bearer nnt_b')
     expect(engineToken('b:1')).toBeNull()
   })
 
@@ -124,8 +126,8 @@ describe('engine entrance', () => {
     await prepareEngine('j:1')
     setEngineToken('j:1', 'nnt_j')
     await expect(dataFileUrl('j:1', 'main', 'reports/')).resolves.toBe('http://j:1/node-flow/data-links/L/reports/')
-    expect(calls.at(-1)!.url).toBe('http://j:1/node-flow/graphs/main/data-links')
-    expect(JSON.parse(String(calls.at(-1)!.init!.body))).toEqual({ path: 'reports/', seconds: 3600 })
+    expect(lastCall(calls).url).toBe('http://j:1/node-flow/graphs/main/data-links')
+    expect(JSON.parse(String(lastCall(calls).init!.body))).toEqual({ path: 'reports/', seconds: 3600 })
   })
 })
 
